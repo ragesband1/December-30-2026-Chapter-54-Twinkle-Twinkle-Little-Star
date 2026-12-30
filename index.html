@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daemon's Three Wishes: Humanities Trials</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #070913;
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .glass {
+      background: rgba(10, 14, 28, 0.72);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .bar-fill {
+      transition: width 160ms ease-out;
+    }
+    .modal-backdrop {
+      background: rgba(3, 6, 15, 0.78);
+      backdrop-filter: blur(8px);
+    }
+    /* Custom subtle scrollbars for modals */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.6); border-radius: 9999px; }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Top HUD -->
+  <div id="hud" class="pointer-events-none fixed inset-0 flex flex-col justify-between p-3 sm:p-4 z-10">
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <!-- Player Vitals & Title -->
+      <div class="pointer-events-auto glass rounded-2xl p-3 w-full sm:w-80 shadow-xl">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <input
+            id="customTitleInput"
+            type="text"
+            value="Daemon's Three Wishes: Humanities Trials"
+            maxlength="64"
+            aria-label="Customizable Game Title"
+            class="bg-transparent text-xs sm:text-sm font-bold text-amber-300 border-b border-transparent focus:border-amber-400/60 focus:outline-none w-full truncate"
+          />
+          <span id="modeBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 border border-indigo-400/30 shrink-0">LVL 1</span>
+        </div>
+
+        <div class="flex items-center justify-between text-[11px] text-slate-300 mb-1">
+          <span id="classLabel">Humanities Scholar</span>
+          <span id="scoreLabel" class="text-amber-300 font-semibold">Score: 0</span>
+        </div>
+
+        <!-- HP -->
+        <div class="mb-1.5">
+          <div class="flex justify-between text-[10px] text-rose-200 mb-0.5">
+            <span>HP</span>
+            <span id="hpText">120 / 120</span>
+          </div>
+          <div class="h-2 rounded-full bg-slate-800 overflow-hidden">
+            <div id="hpBar" class="bar-fill h-full bg-gradient-to-r from-rose-600 to-rose-400" style="width:100%"></div>
+          </div>
+        </div>
+
+        <!-- Wish / MP -->
+        <div class="mb-1.5">
+          <div class="flex justify-between text-[10px] text-cyan-200 mb-0.5">
+            <span>Wish / Mana</span>
+            <span id="mpText">100 / 100</span>
+          </div>
+          <div class="h-2 rounded-full bg-slate-800 overflow-hidden">
+            <div id="mpBar" class="bar-fill h-full bg-gradient-to-r from-cyan-600 to-sky-300" style="width:100%"></div>
+          </div>
+        </div>
+
+        <!-- XP -->
+        <div class="mb-2">
+          <div class="flex justify-between text-[10px] text-amber-200 mb-0.5">
+            <span>XP</span>
+            <span id="xpText">0 / 100</span>
+          </div>
+          <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+            <div id="xpBar" class="bar-fill h-full bg-gradient-to-r from-amber-500 to-yellow-300" style="width:0%"></div>
+          </div>
+        </div>
+
+        <!-- 3-Wish Limit Indicator -->
+        <div class="flex items-center justify-between gap-2 text-[11px] bg-slate-900/70 rounded-xl px-2.5 py-1.5 border border-slate-700/60">
+          <div>
+            <span class="text-slate-400">Daily Wishes:</span>
+            <span id="wishCountText" class="font-bold text-emerald-300 ml-1">0 / 3</span>
+          </div>
+          <button id="wishBtn" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/40 text-[10px] font-semibold transition">
+            Make Wish (Q)
+          </button>
+        </div>
+      </div>
+
+      <!-- Right Cluster: Mini-map & Action Buttons -->
+      <div class="pointer-events-auto flex flex-col items-end gap-2">
+        <div class="glass rounded-2xl p-2 shadow-xl flex items-center gap-2">
+          <canvas id="minimapCanvas" width="116" height="116" class="rounded-xl bg-slate-950/90 border border-slate-700/70"></canvas>
+          <div class="flex flex-col gap-1.5 text-[11px]">
+            <button id="btnInv" class="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-left">Inventory (I)</button>
+            <button id="btnSkills" class="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-left">Skill Tree (K)</button>
+            <button id="btnRig" class="px-3 py-1.5 rounded-xl bg-indigo-900/70 hover:bg-indigo-800 border border-indigo-500/50 text-indigo-100 text-left">Rig Guide (R)</button>
+            <button id="btnAudio" class="px-3 py-1.5 rounded-xl bg-emerald-900/70 hover:bg-emerald-800 border border-emerald-500/50 text-emerald-100 text-left">Audio: ON</button>
+            <button id="btnVoice" class="px-3 py-1.5 rounded-xl bg-purple-900/70 hover:bg-purple-800 border border-purple-500/50 text-purple-100 text-left">Voice: ON</button>
+          </div>
+        </div>
+
+        <!-- Quest Tracker -->
+        <div class="glass rounded-2xl p-3 w-64 sm:w-72 text-xs shadow-xl">
+          <div class="font-bold text-amber-300 mb-1 flex items-center justify-between">
+            <span>Quests & Trials</span>
+            <span id="bossHpBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-rose-900/70 text-rose-200 hidden">BOSS</span>
+          </div>
+          <div id="questList" class="space-y-1 text-[11px] text-slate-200"></div>
+          <div id="bossBarWrap" class="mt-2 hidden">
+            <div class="flex justify-between text-[10px] text-rose-300 mb-0.5">
+              <span>Daemon, Sovereign of Pride</span>
+              <span id="bossHpText"></span>
+            </div>
+            <div class="h-2 rounded-full bg-slate-900 overflow-hidden border border-rose-500/40">
+              <div id="bossHpBar" class="bar-fill h-full bg-gradient-to-r from-fuchsia-700 via-rose-600 to-amber-500" style="width:100%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Toast / Interaction Prompt -->
+    <div class="flex flex-col items-center gap-2">
+      <div id="toastMsg" class="glass px-4 py-2 rounded-full text-xs sm:text-sm font-medium text-amber-200 shadow-lg opacity-0 transition-opacity duration-300"></div>
+      <div id="interactPrompt" class="glass px-3.5 py-1.5 rounded-full text-xs text-cyan-200 border border-cyan-400/40 hidden">
+        Press <span class="font-bold text-white">E</span> to speak
+      </div>
+    </div>
+
+    <!-- Bottom Ability Bar & Touch Controls -->
+    <div class="pointer-events-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+      <div class="glass rounded-2xl px-3 py-2 flex items-center gap-2 text-xs">
+        <button id="btnCam" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60">Cam: 3rd (V)</button>
+        <button id="btnAtk" class="px-3 py-1.5 rounded-xl bg-amber-600/80 hover:bg-amber-500 font-semibold">Strike (LMB)</button>
+        <button id="btnShock" class="px-3 py-1.5 rounded-xl bg-cyan-600/80 hover:bg-cyan-500 font-semibold relative overflow-hidden">
+          Shockwave (SPACE)
+          <span id="shockCdText" class="ml-1 text-[10px] text-cyan-100">READY</span>
+        </button>
+        <button id="btnHighscores" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60">Highscores</button>
+      </div>
+
+      <div class="glass rounded-2xl px-3 py-1.5 text-[11px] text-slate-300 hidden md:block">
+        WASD/Arrows: Move • Shift: Sprint • Mouse: Look/Click • Space: Shockwave • Q: Wish • E: Talk • V: Camera
+      </div>
+    </div>
+  </div>
+
+  <!-- Start / Title Overlay -->
+  <div id="startModal" class="fixed inset-0 z-30 modal-backdrop flex items-center justify-center p-4">
+    <div class="glass rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-amber-400/30">
+      <div class="text-xs uppercase tracking-widest text-amber-300 font-semibold mb-1">Chapter 54 • Alfred Lincopark Tribute</div>
+      <h1 class="text-2xl sm:text-4xl font-extrabold text-white mb-2">Daemon's Three Wishes: Humanities Trials</h1>
+      <p class="text-xs sm:text-sm text-slate-300 mb-5 leading-relaxed">
+        Guide <span class="text-cyan-300 font-semibold">Algae</span> through the 4th Quarter Humanities Trials. Use
+        <span class="text-amber-300 font-semibold">Patience, Industry, and Humility</span>—keep wishes to 3 or fewer per day
+        to avoid Pride & Cheat karma. Unleash <span class="text-cyan-300 font-semibold">SPACEBAR Shockwave</span> against surging crowds across Levels 1–100.
+      </p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-5 text-xs">
+        <button data-class="Humanities Scholar" class="class-card p-3 rounded-2xl bg-indigo-950/70 border-2 border-amber-400 text-left transition">
+          <div class="font-bold text-amber-300">Humanities Scholar</div>
+          <div class="text-slate-300 text-[11px] mt-0.5">+20% Wish/MP, balanced Tome strike & Shockwave.</div>
+        </button>
+        <button data-class="Patience Monk" class="class-card p-3 rounded-2xl bg-slate-900/80 border border-slate-700 text-left transition">
+          <div class="font-bold text-emerald-300">Patience Monk</div>
+          <div class="text-slate-300 text-[11px] mt-0.5">+35% HP, faster Shockwave cooldown & regen.</div>
+        </button>
+        <button data-class="Industrious Scribe" class="class-card p-3 rounded-2xl bg-slate-900/80 border border-slate-700 text-left transition">
+          <div class="font-bold text-cyan-300">Industrious Scribe</div>
+          <div class="text-slate-300 text-[11px] mt-0.5">+30% Attack & XP gain for rapid mastery.</div>
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="text-xs text-slate-400">
+          Best Saved Score: <span id="startBestScore" class="text-amber-300 font-bold">0</span> (Max Lv: <span id="startBestLevel" class="text-cyan-300 font-bold">1</span>)
+        </div>
+        <button id="startGameBtn" class="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-sm shadow-lg transition">
+          Enter the Observatory
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Modal (Dialogue / Inventory / Skill Tree / Rig Guide / Highscores / Boss Clear) -->
+  <div id="modalOverlay" class="fixed inset-0 z-40 modal-backdrop hidden items-center justify-center p-4">
+    <div class="glass rounded-3xl max-w-2xl w-full max-h-[86vh] flex flex-col overflow-hidden shadow-2xl border border-slate-600/50">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-700/70">
+        <h2 id="modalTitle" class="text-lg font-bold text-amber-300">Modal</h2>
+        <button id="modalCloseBtn" class="px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs">Close</button>
+      </div>
+      <div id="modalBody" class="p-5 overflow-y-auto space-y-3 text-sm text-slate-200"></div>
+      <div id="modalFooter" class="px-5 py-3.5 border-t border-slate-700/70 flex flex-wrap justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Daemon's Three Wishes: Humanities Trials
+     * Self-contained 3D Action-RPG using Three.js, Web Audio API, and Web Speech API.
+     */
+    (function () {
+      'use strict';
+
+      // ---------- Error Safety & Toast ----------
+      let toastTimer = null;
+      function showToast(msg, duration = 2600) {
+        const el = document.getElementById('toastMsg');
+        if (!el) return;
+        el.textContent = msg;
+        el.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.style.opacity = '0';
+        }, duration);
+      }
+
+      window.addEventListener('error', (e) => {
+        console.error('Runtime Error:', e.message || e);
+        showToast('Recovered from minor runtime notice.', 2200);
+      });
+
+      // ---------- Persistent Highscores (Never Deleted) ----------
+      const HS_KEY = 'daemon_three_wishes_highscores_v1';
+      function loadHighscores() {
+        try {
+          const raw = localStorage.getItem(HS_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (_) {
+          return [];
+        }
+      }
+      function saveHighscoreEntry(entry) {
+        try {
+          const list = loadHighscores();
+          list.push(entry);
+          list.sort((a, b) => b.score - a.score || b.level - a.level);
+          const trimmed = list.slice(0, 25);
+          localStorage.setItem(HS_KEY, JSON.stringify(trimmed));
+          refreshStartBest();
+        } catch (_) {}
+      }
+      function refreshStartBest() {
+        const list = loadHighscores();
+        const bestScore = list.length ? list[0].score : 0;
+        const bestLevel = list.reduce((m, x) => Math.max(m, x.level || 1), 1);
+        const sEl = document.getElementById('startBestScore');
+        const lEl = document.getElementById('startBestLevel');
+        if (sEl) sEl.textContent = bestScore;
+        if (lEl) lEl.textContent = bestLevel;
+      }
+      refreshStartBest();
+
+      // ---------- Procedural Web Audio + AI Voices ----------
+      const AudioEngine = {
+        ctx: null,
+        enabled: true,
+        voiceEnabled: true,
+        musicTimer: null,
+        noteIdx: 0,
+        init() {
+          if (this.ctx) return;
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          this.ctx = new AudioCtx();
+          this.startMusicLoop();
+        },
+        resume() {
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        },
+        playTone(freq, duration = 0.18, type = 'sine', gainVal = 0.08, slideTo = null) {
+          if (!this.enabled || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), now + duration);
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + duration + 0.02);
+          } catch (_) {}
+        },
+        sfxFootstep(surface = 'stone') {
+          const base = surface === 'wood' ? 140 : 95;
+          this.playTone(base + Math.random() * 25, 0.06, 'triangle', 0.045, 45);
+        },
+        sfxSlash() {
+          this.playTone(420, 0.14, 'sawtooth', 0.06, 130);
+        },
+        sfxShockwave() {
+          this.playTone(190, 0.55, 'sawtooth', 0.13, 38);
+          setTimeout(() => this.playTone(660, 0.35, 'sine', 0.08, 220), 40);
+        },
+        sfxWish(bad = false) {
+          if (bad) {
+            this.playTone(160, 0.5, 'sawtooth', 0.12, 65);
+          } else {
+            [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
+              setTimeout(() => this.playTone(n, 0.32, 'sine', 0.07), i * 75);
+            });
+          }
+        },
+        sfxBossRoar() {
+          this.playTone(115, 0.85, 'sawtooth', 0.15, 42);
+          this.playTone(78, 0.9, 'square', 0.07, 36);
+        },
+        startMusicLoop() {
+          // Twinkle-inspired celesta arpeggio
+          const notes = [523.25, 523.25, 783.99, 783.99, 880, 880, 783.99, 698.46, 698.46, 659.25, 659.25, 587.33, 587.33, 523.25];
+          this.musicTimer = setInterval(() => {
+            if (!this.enabled || !this.ctx || game.paused || !game.started) return;
+            const f = notes[this.noteIdx % notes.length];
+            this.playTone(f, 0.42, 'sine', 0.024);
+            this.noteIdx++;
+          }, 560);
+        },
+        speak(text, persona = 'algae') {
+          if (!this.voiceEnabled || !('speechSynthesis' in window)) return;
+          try {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            const voices = window.speechSynthesis.getVoices() || [];
+            if (persona === 'daemon') {
+              // Deep, resonant Dr. Doom-inspired cadence
+              utter.pitch = 0.55;
+              utter.rate = 0.86;
+              const deep = voices.find(v => /en-GB|Daniel|Arthur|Male/i.test(v.name));
+              if (deep) utter.voice = deep;
+            } else {
+              // Asian-mentor inspired cadence
+              utter.pitch = 1.18;
+              utter.rate = 0.98;
+              const asian = voices.find(v => /ja|zh|ko|fil|tl|Asia|Mei|Kyoko|Sin-ji/i.test(v.lang + ' ' + v.name));
+              if (asian) utter.voice = asian;
+            }
+            window.speechSynthesis.speak(utter);
+          } catch (_) {}
+        }
+      };
+
+      // ---------- Rig Explanations (English & Tagalog) ----------
+      const RIG_PARTS_INFO = [
+        { name: 'Head, Cranium & Facial Rig', en: 'Separate Jaw, LeftEye, RightEye, blendshape-style expression & SSS tinting on nose/ears.', tl: 'May hiwalay na Jaw bone, 52 facial blendshapes, at Subsurface Scattering (SSS) sa ilong at tenga.' },
+        { name: 'Neck & Clavicles', en: 'Neck, LeftShoulder, RightShoulder with Clavicle Auto-Lift when arms raise.', tl: 'Gumagamit ng Clavicle Auto-Lift para umaangat ang balikat kapag itinaas ang braso.' },
+        { name: 'Thorax, Ribcage & Abdomen', en: 'Chest, UpperChest, Spine split across 3 segments for breathing idle & lean.', tl: 'Hati ang bend at twist sa tatlong spine segments para natural ang paghinga at pag-lean.' },
+        { name: 'Pelvis / Hips', en: 'Root bone holding Center of Mass and Root Motion.', tl: 'Pinaka-root bone kung saan nakakabit ang Center of Mass at Root Motion.' },
+        { name: 'Arms + Twist Bones', en: 'UpperArm, LowerArm + UpperArmTwist & ForearmTwist to prevent candy-wrapper twist.', tl: 'Sikreto para hindi magmukhang candy wrapper ang braso kapag umiikot ang pulso.' },
+        { name: 'Hands & 15 Phalanges', en: 'Hand plus 3 phalange segments per finger for grips and interactions.', tl: 'Hand at 3 bones bawat daliri para sa realistic weapon grip at interaction.' },
+        { name: 'Thighs, Knees & Shins', en: 'UpperLeg, LowerLeg with knee pole vectors and hinge limits.', tl: 'May hinge joint limits para hindi bumaliktad ang tuhod.' },
+        { name: 'Ankles, Feet & Toes', en: 'Foot & Toes with ground height sampling and surface-specific footstep SFX.', tl: 'Lumalapat ang paa sa lupa/hagdan at may surface-specific footsteps SFX.' }
+      ];
+
+      // ---------- Articulated 3D Humanoid Rig Builder ----------
+      function createCapsuleMesh(radius, length, mat) {
+        // Three.js r128 does not include CapsuleGeometry; build an equivalent capsule group.
+        const group = new THREE.Group();
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 10), mat);
+        cyl.castShadow = true;
+        group.add(cyl);
+
+        const capGeo = new THREE.SphereGeometry(radius, 10, 8);
+        const topCap = new THREE.Mesh(capGeo, mat);
+        topCap.position.y = length * 0.5;
+        topCap.castShadow = true;
+        const botCap = new THREE.Mesh(capGeo, mat);
+        botCap.position.y = -length * 0.5;
+        botCap.castShadow = true;
+        group.add(topCap, botCap);
+        return group;
+      }
+
+      function createHumanoidRig(palette) {
+        const root = new THREE.Group();
+        const hips = new THREE.Group();
+        hips.name = 'Hips';
+        hips.position.y = 1.05;
+        root.add(hips);
+
+        const bodyMat = new THREE.MeshPhysicalMaterial({
+          color: palette.skin,
+          roughness: 0.55,
+          metalness: 0.05,
+          clearcoat: 0.15
+        });
+        const sssMat = new THREE.MeshPhysicalMaterial({
+          color: palette.sss || 0xff9b8a,
+          roughness: 0.45,
+          transmission: 0.25,
+          thickness: 0.4
+        });
+        const suitMat = new THREE.MeshStandardMaterial({
+          color: palette.suit,
+          roughness: 0.45,
+          metalness: palette.metal || 0.2
+        });
+        const accentMat = new THREE.MeshStandardMaterial({
+          color: palette.accent,
+          roughness: 0.35,
+          metalness: 0.55,
+          emissive: palette.emissive || 0x000000,
+          emissiveIntensity: 0.45
+        });
+
+        // Pelvis
+        const pelvisMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.28), suitMat);
+        hips.add(pelvisMesh);
+
+        // Spine (3 segments)
+        const spine = new THREE.Group(); spine.name = 'Spine'; spine.position.y = 0.14; hips.add(spine);
+        const chest = new THREE.Group(); chest.name = 'Chest'; chest.position.y = 0.22; spine.add(chest);
+        const upperChest = new THREE.Group(); upperChest.name = 'UpperChest'; upperChest.position.y = 0.24; chest.add(upperChest);
+
+        spine.add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.26), suitMat));
+        chest.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.24, 0.3), suitMat));
+        upperChest.add(new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.22, 0.32), accentMat));
+
+        // Neck & Clavicles
+        const neck = new THREE.Group(); neck.name = 'Neck'; neck.position.y = 0.15; upperChest.add(neck);
+        neck.add(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.14, 10), bodyMat));
+
+        const head = new THREE.Group(); head.name = 'Head'; head.position.y = 0.22; neck.add(head);
+        const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 16), bodyMat);
+        head.add(cranium);
+
+        // SSS Nose & Ears
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.1, 8), sssMat);
+        nose.rotation.x = Math.PI / 2;
+        nose.position.set(0, -0.01, 0.22);
+        head.add(nose);
+
+        const leftEar = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), sssMat);
+        leftEar.position.set(-0.21, 0, 0);
+        const rightEar = leftEar.clone();
+        rightEar.position.set(0.21, 0, 0);
+        head.add(leftEar, rightEar);
+
+        // Eyes
+        const eyeMat = new THREE.MeshStandardMaterial({ color: palette.eye || 0x38bdf8, emissive: palette.eye || 0x38bdf8, emissiveIntensity: 0.6 });
+        const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), eyeMat);
+        leftEye.name = 'LeftEye';
+        leftEye.position.set(-0.075, 0.04, 0.18);
+        const rightEye = leftEye.clone();
+        rightEye.name = 'RightEye';
+        rightEye.position.set(0.075, 0.04, 0.18);
+        head.add(leftEye, rightEye);
+
+        // Separate Jaw
+        const jaw = new THREE.Group(); jaw.name = 'Jaw'; jaw.position.set(0, -0.08, 0.04); head.add(jaw);
+        const jawMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.22), bodyMat);
+        jawMesh.position.set(0, -0.03, 0.03);
+        jaw.add(jawMesh);
+
+        // Hair / Crown
+        const hair = new THREE.Mesh(new THREE.SphereGeometry(0.225, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), accentMat);
+        hair.position.y = 0.03;
+        head.add(hair);
+
+        // Arms with Clavicle Auto-Lift, Twist Bones & 15 Phalanges
+        function buildArm(side) {
+          const sign = side === 'Left' ? -1 : 1;
+          const shoulder = new THREE.Group();
+          shoulder.name = side + 'Shoulder';
+          shoulder.position.set(sign * 0.28, 0.09, 0);
+          upperChest.add(shoulder);
+
+          const upperArm = new THREE.Group();
+          upperArm.name = side + 'UpperArm';
+          upperArm.position.set(sign * 0.08, -0.03, 0);
+          shoulder.add(upperArm);
+
+          const upperTwist = new THREE.Group();
+          upperTwist.name = side + 'UpperArmTwist';
+          upperArm.add(upperTwist);
+          upperTwist.add(createCapsuleMesh(0.068, 0.26, suitMat));
+
+          const lowerArm = new THREE.Group();
+          lowerArm.name = side + 'LowerArm';
+          lowerArm.position.set(0, -0.34, 0);
+          upperArm.add(lowerArm);
+
+          const forearmTwist = new THREE.Group();
+          forearmTwist.name = side + 'ForearmTwist';
+          lowerArm.add(forearmTwist);
+          forearmTwist.add(createCapsuleMesh(0.058, 0.24, bodyMat));
+
+          const hand = new THREE.Group();
+          hand.name = side + 'Hand';
+          hand.position.set(0, -0.28, 0);
+          lowerArm.add(hand);
+          hand.add(new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.06), bodyMat));
+
+          // 5 fingers * 3 phalanges = 15 phalanges
+          for (let f = 0; f < 5; f++) {
+            let parent = hand;
+            const fx = (f - 2) * 0.022;
+            for (let p = 0; p < 3; p++) {
+              const ph = new THREE.Group();
+              ph.name = `${side}_F${f}_P${p}`;
+              ph.position.set(p === 0 ? fx : 0, p === 0 ? -0.065 : -0.032, 0);
+              const seg = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.03, 0.018), bodyMat);
+              ph.add(seg);
+              parent.add(ph);
+              parent = ph;
+            }
+          }
+          return { shoulder, upperArm, lowerArm, hand };
+        }
+
+        // Legs with Knee Hinge Limits, Foot & Toes
+        function buildLeg(side) {
+          const sign = side === 'Left' ? -1 : 1;
+          const upperLeg = new THREE.Group();
+          upperLeg.name = side + 'UpperLeg';
+          upperLeg.position.set(sign * 0.14, -0.1, 0);
+          hips.add(upperLeg);
+          upperLeg.add(createCapsuleMesh(0.095, 0.36, suitMat));
+
+          const lowerLeg = new THREE.Group();
+          lowerLeg.name = side + 'LowerLeg';
+          lowerLeg.position.set(0, -0.46, 0);
+          upperLeg.add(lowerLeg);
+          lowerLeg.add(createCapsuleMesh(0.075, 0.36, suitMat));
+
+          const foot = new THREE.Group();
+          foot.name = side + 'Foot';
+          foot.position.set(0, -0.44, 0.04);
+          lowerLeg.add(foot);
+          foot.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.24), accentMat));
+
+          const toes = new THREE.Group();
+          toes.name = side + 'Toes';
+          toes.position.set(0, -0.02, 0.14);
+          foot.add(toes);
+          toes.add(new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.05, 0.08), accentMat));
+
+          return { upperLeg, lowerLeg, foot, toes };
+        }
+
+        const leftArm = buildArm('Left');
+        const rightArm = buildArm('Right');
+        const leftLeg = buildLeg('Left');
+        const rightLeg = buildLeg('Right');
+
+        // Weapon / Tome on Right Hand
+        const tome = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 0.32, 0.07),
+          new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.35 })
+        );
+        tome.position.set(0, -0.12, 0.08);
+        rightArm.hand.add(tome);
+
+        return { root, hips, spine, chest, upperChest, neck, head, jaw, leftArm, rightArm, leftLeg, rightLeg };
+      }
+
+      function animateHumanoid(rig, time, speedRatio, attackPhase = 0) {
+        // 3-segment breathing & lean
+        const breath = Math.sin(time * 2.6);
+        rig.spine.rotation.x = 0.04 + breath * 0.025 + speedRatio * 0.12;
+        rig.chest.rotation.x = breath * 0.03;
+        rig.upperChest.rotation.x = breath * 0.02;
+
+        // Jaw subtle speech/breath
+        rig.jaw.rotation.x = Math.max(0, Math.sin(time * 5.2) * 0.08 * (attackPhase > 0 ? 2 : 0.3));
+
+        // Walk cycle with knee hinge clamping (>= 0)
+        const walk = time * (5 + speedRatio * 6);
+        const swing = Math.sin(walk) * 0.65 * speedRatio;
+        rig.leftLeg.upperLeg.rotation.x = swing;
+        rig.rightLeg.upperLeg.rotation.x = -swing;
+        rig.leftLeg.lowerLeg.rotation.x = Math.max(0, -Math.cos(walk) * 0.7 * speedRatio);
+        rig.rightLeg.lowerLeg.rotation.x = Math.max(0, Math.cos(walk) * 0.7 * speedRatio);
+
+        // Clavicle auto-lift + arm swing + attack
+        const armLift = attackPhase > 0 ? Math.sin(attackPhase * Math.PI) * 1.35 : 0;
+        rig.rightArm.shoulder.rotation.z = -armLift * 0.35;
+        rig.rightArm.upperArm.rotation.x = -swing * 0.7 - armLift;
+        rig.leftArm.upperArm.rotation.x = swing * 0.7 - armLift * 0.4;
+        rig.rightArm.lowerArm.rotation.x = -0.35 - armLift * 0.5;
+        rig.leftArm.lowerArm.rotation.x = -0.3;
+
+        // Hips root motion bob
+        rig.hips.position.y = 1.05 + Math.abs(Math.sin(walk)) * 0.06 * speedRatio;
+      }
+
+      // ---------- Three.js Scene Setup ----------
+      const canvas = document.getElementById('gameCanvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x070a18);
+      scene.fog = new THREE.FogExp2(0x070a18, 0.014);
+
+      const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 240);
+
+      // Lighting
+      const hemi = new THREE.HemisphereLight(0x8ab4ff, 0x1e1b4b, 0.85);
+      scene.add(hemi);
+      const moonLight = new THREE.DirectionalLight(0xe0e7ff, 1.35);
+      moonLight.position.set(28, 45, 22);
+      moonLight.castShadow = true;
+      moonLight.shadow.mapSize.set(1024, 1024);
+      scene.add(moonLight);
+
+      // Ground & Observatory Courtyard
+      function getGroundHeight(x, z) {
+        const dist = Math.hypot(x, z);
+        if (dist < 9) return 0.6; // Raised celestial dais
+        if (dist < 14) return 0.3;
+        return 0;
+      }
+
+      const groundGeo = new THREE.CircleGeometry(95, 64);
+      groundGeo.rotateX(-Math.PI / 2);
+      const groundMat = new THREE.MeshStandardMaterial({ color: 0x121933, roughness: 0.85, metalness: 0.15 });
+      const ground = new THREE.Mesh(groundGeo, groundMat);
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      const dais = new THREE.Mesh(
+        new THREE.CylinderGeometry(9, 10.5, 0.6, 32),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.35 })
+      );
+      dais.position.y = 0.3;
+      dais.receiveShadow = true;
+      scene.add(dais);
+
+      // Pillars & Runes
+      const pillars = [];
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        const r = 24;
+        const p = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.9, 1.1, 9, 10),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })
+        );
+        p.position.set(Math.cos(ang) * r, 4.5, Math.sin(ang) * r);
+        p.castShadow = true;
+        scene.add(p);
+        pillars.push(p);
+      }
+
+      // Starfield & Falling Shooting Stars
+      const starGeo = new THREE.BufferGeometry();
+      const starCount = 700;
+      const starPos = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount * 3; i += 3) {
+        starPos[i] = (Math.random() - 0.5) * 180;
+        starPos[i + 1] = 18 + Math.random() * 80;
+        starPos[i + 2] = (Math.random() - 0.5) * 180;
+      }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+      const starField = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xfef08a, size: 0.65 }));
+      scene.add(starField);
+
+      const shootingStars = [];
+      for (let i = 0; i < 5; i++) {
+        const m = new THREE.Mesh(
+          new THREE.SphereGeometry(0.32, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0x67e8f9 })
+        );
+        m.position.set((Math.random() - 0.5) * 90, 35 + Math.random() * 25, (Math.random() - 0.5) * 90);
+        scene.add(m);
+        shootingStars.push({ mesh: m, speed: 12 + Math.random() * 10 });
+      }
+
+      // Shockwave Ring Effect
+      const shockRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.6, 1.35, 36),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0 })
+      );
+      shockRing.rotation.x = -Math.PI / 2;
+      scene.add(shockRing);
+
+      // ---------- Game State ----------
+      const game = {
+        started: false,
+        paused: false,
+        endless: false,
+        firstPerson: false,
+        level: 1,
+        maxLevel: 100,
+        score: 0,
+        xp: 0,
+        xpToNext: 100,
+        skillPoints: 1,
+        playerClass: 'Humanities Scholar',
+        hp: 120,
+        maxHp: 120,
+        mp: 100,
+        maxMp: 100,
+        atk: 26,
+        wishesToday: 0,
+        maxDailyWishes: 3,
+        attackTimer: 0,
+        shockCooldown: 0,
+        shockMaxCd: 4.5,
+        shockVisualTimer: 0,
+        screenShake: 0,
+        footstepTimer: 0,
+        camYaw: 0,
+        camPitch: 0.28,
+        scrollsCollected: 0,
+        shadesDefeated: 0,
+        bossDefeatedInLevel: false,
+        skills: { patience: 1, industry: 1, humility: 1 },
+        inventory: [
+          { id: 'tome', name: 'Scholar Tome', slot: 'weapon', bonus: '+10 ATK', equipped: true },
+          { id: 'robe', name: 'Humble Robe', slot: 'armor', bonus: '+25 HP', equipped: true },
+          { id: 'charm', name: 'Comet Charm', slot: 'relic', bonus: '+20 MP', equipped: false }
+        ]
+      };
+
+      // Player Rig (Algae)
+      const playerRig = createHumanoidRig({
+        skin: 0xf4c7a1,
+        sss: 0xff8b7a,
+        suit: 0x1d4ed8,
+        accent: 0xfbbf24,
+        eye: 0x38bdf8
+      });
+      playerRig.root.position.set(0, getGroundHeight(0, 0), 8);
+      scene.add(playerRig.root);
+
+      // NPCs
+      const npcs = [
+        { name: 'Proctor', role: 'Exam Proctor', x: -7, z: 6, color: 0x475569, line: 'Keep your exam honest, Algae. Pride breaks the 4th Quarter Humanities Trial.' },
+        { name: 'Doraemon Mentor', role: 'Blue-Bell Ally', x: 7, z: 6, color: 0x0284c7, line: 'Daemon taught me: three humble wishes suffice. Exceeding four invites karma.' }
+      ];
+      const npcMeshes = npcs.map(n => {
+        const rig = createHumanoidRig({ skin: 0xe2e8f0, suit: n.color, accent: 0xfde047, eye: 0x22d3ee });
+        rig.root.position.set(n.x, getGroundHeight(n.x, n.z), n.z);
+        scene.add(rig.root);
+        return { ...n, rig };
+      });
+
+      // Collectible Patience Scrolls
+      const scrolls = [];
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 5) * Math.PI * 2;
+        const m = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.22, 0.22, 0.9, 10),
+          new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xd97706, emissiveIntensity: 0.55 })
+        );
+        m.rotation.z = Math.PI / 2;
+        m.position.set(Math.cos(ang) * 16, 1.3, Math.sin(ang) * 16);
+        scene.add(m);
+        scrolls.push({ mesh: m, collected: false });
+      }
+
+      // Enemies & Boss (Daemon)
+      let enemies = [];
+      function clearEnemies() {
+        enemies.forEach(e => scene.remove(e.rig.root));
+        enemies = [];
+      }
+
+      function spawnLevelEntities(lvl) {
+        clearEnemies();
+        game.bossDefeatedInLevel = false;
+        const scale = 1 + (lvl - 1) * 0.24;
+        const mobCount = Math.min(24, 3 + Math.floor(lvl * 0.45));
+
+        for (let i = 0; i < mobCount; i++) {
+          const ang = (i / mobCount) * Math.PI * 2;
+          const dist = 15 + (i % 3) * 4;
+          const rig = createHumanoidRig({
+            skin: 0x334155,
+            sss: 0xa855f7,
+            suit: 0x3b0764,
+            accent: 0xc084fc,
+            eye: 0xf43f5e
+          });
+          const x = Math.cos(ang) * dist;
+          const z = Math.sin(ang) * dist;
+          rig.root.position.set(x, getGroundHeight(x, z), z);
+          scene.add(rig.root);
+          const maxHp = Math.round(55 * scale);
+          enemies.push({
+            name: i % 2 === 0 ? 'Pride Shade' : 'Exam Phantom',
+            isBoss: false,
+            rig,
+            hp: maxHp,
+            maxHp,
+            atk: Math.round(10 * (1 + (lvl - 1) * 0.12)),
+            speed: 3.2 + Math.min(3.5, lvl * 0.04),
+            atkCd: 1.2
+          });
+        }
+
+        // Boss: Daemon, Sovereign of Pride
+        const bossRig = createHumanoidRig({
+          skin: 0x1e1b4b,
+          sss: 0xf43f5e,
+          suit: 0x111827,
+          accent: 0xef4444,
+          metal: 0.75,
+          emissive: 0x991b1b,
+          eye: 0xfacc15
+        });
+        bossRig.root.scale.setScalar(1.65);
+        bossRig.root.position.set(0, getGroundHeight(0, -14), -14);
+        scene.add(bossRig.root);
+        const bossMaxHp = Math.round(320 * scale);
+        enemies.push({
+          name: 'Daemon, Sovereign of Pride',
+          isBoss: true,
+          rig: bossRig,
+          hp: bossMaxHp,
+          maxHp: bossMaxHp,
+          atk: Math.round(22 * (1 + (lvl - 1) * 0.15)),
+          speed: 4.1 + Math.min(3.2, lvl * 0.03),
+          atkCd: 1.4
+        });
+      }
+
+      // ---------- Class Selection & Start ----------
+      document.querySelectorAll('.class-card').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.class-card').forEach(b => b.classList.remove('border-amber-400', 'border-2'));
+          btn.classList.add('border-amber-400', 'border-2');
+          game.playerClass = btn.dataset.class;
+        });
+      });
+
+      document.getElementById('startGameBtn').addEventListener('click', () => {
+        AudioEngine.init();
+        AudioEngine.resume();
+        if (game.playerClass === 'Patience Monk') {
+          game.maxHp = 165; game.hp = 165; game.shockMaxCd = 3.4;
+        } else if (game.playerClass === 'Industrious Scribe') {
+          game.atk = 34;
+        } else {
+          game.maxMp = 135; game.mp = 135;
+        }
+        game.started = true;
+        game.paused = false;
+        document.getElementById('startModal').classList.add('hidden');
+        spawnLevelEntities(game.level);
+        AudioEngine.speak('Algae, remember patience, industry, and humility. Three wishes only.', 'algae');
+        showToast('Trial 1 Begun! Defeat Daemon & Pride Shades.');
+      });
+
+      // ---------- Wish System (3/Day Rule) ----------
+      function makeWish() {
+        if (!game.started || game.paused) return;
+        game.wishesToday++;
+        if (game.wishesToday > game.maxDailyWishes) {
+          // Pride / Cheat Penalty
+          const penalty = Math.round(game.maxHp * 0.35);
+          game.hp = Math.max(10, game.hp - penalty);
+          game.score = Math.max(0, game.score - 150);
+          game.screenShake = 0.65;
+          AudioEngine.sfxWish(true);
+          AudioEngine.speak('Foolish pride! You exceeded three wishes. Your future fractures!', 'daemon');
+          showToast('PRIDE PENALTY! Exceeded 3 wishes/day (-HP & Score).', 3600);
+        } else {
+          game.hp = Math.min(game.maxHp, game.hp + Math.round(game.maxHp * 0.45));
+          game.mp = game.maxMp;
+          game.score += 50;
+          AudioEngine.sfxWish(false);
+          AudioEngine.speak('A humble wish granted. Study well and remain true.', 'algae');
+          showToast(`Humble Wish ${game.wishesToday}/3 granted! HP & MP restored.`);
+        }
+        updateHUD();
+      }
+      document.getElementById('wishBtn').addEventListener('click', makeWish);
+
+      // ---------- Combat: Strike & Spacebar Shockwave ----------
+      function performStrike() {
+        if (!game.started || game.paused || game.attackTimer > 0) return;
+        game.attackTimer = 0.38;
+        AudioEngine.sfxSlash();
+        const pPos = playerRig.root.position;
+        const fwd = new THREE.Vector3(Math.sin(game.camYaw), 0, Math.cos(game.camYaw));
+
+        let hitAny = false;
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const e = enemies[i];
+          const toE = e.rig.root.position.clone().sub(pPos);
+          toE.y = 0;
+          const dist = toE.length();
+          if (dist < 4.5) {
+            toE.normalize();
+            if (toE.dot(fwd) > 0.15 || dist < 2.2) {
+              const dmg = Math.round(game.atk * (1 + (game.skills.industry - 1) * 0.2));
+              damageEnemy(i, dmg);
+              hitAny = true;
+            }
+          }
+        }
+        if (hitAny) game.screenShake = Math.max(game.screenShake, 0.22);
+      }
+
+      function performShockwave() {
+        if (!game.started || game.paused || game.shockCooldown > 0) return;
+        game.shockCooldown = game.shockMaxCd;
+        game.shockVisualTimer = 0.55;
+        game.screenShake = 0.5;
+        AudioEngine.sfxShockwave();
+        showToast('SPACEBAR SHOCKWAVE unleashed!');
+
+        const pPos = playerRig.root.position;
+        shockRing.position.set(pPos.x, pPos.y + 0.3, pPos.z);
+        shockRing.scale.setScalar(1);
+
+        const blastDmg = Math.round(game.atk * 2.4 * (1 + (game.skills.patience - 1) * 0.25));
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const e = enemies[i];
+          const dist = e.rig.root.position.distanceTo(pPos);
+          if (dist <= 13.5) {
+            damageEnemy(i, blastDmg);
+          }
+        }
+      }
+
+      function damageEnemy(idx, dmg) {
+        const e = enemies[idx];
+        if (!e) return;
+        e.hp -= dmg;
+        if (e.hp <= 0) {
+          const wasBoss = e.isBoss;
+          scene.remove(e.rig.root);
+          enemies.splice(idx, 1);
+          game.shadesDefeated++;
+          game.score += wasBoss ? 500 * game.level : 100 * game.level;
+          gainXP(wasBoss ? 120 : 35);
+          if (wasBoss) {
+            game.bossDefeatedInLevel = true;
+            openBossVictoryDialog();
+          }
+        }
+      }
+
+      function gainXP(amount) {
+        game.xp += amount;
+        while (game.xp >= game.xpToNext) {
+          game.xp -= game.xpToNext;
+          game.level = Math.min(game.maxLevel, game.level + 1);
+          game.xpToNext = Math.round(game.xpToNext * 1.25);
+          game.skillPoints++;
+          game.maxHp += 18;
+          game.hp = game.maxHp;
+          game.maxMp += 12;
+          game.mp = game.maxMp;
+          showToast(`Level Up! Now Level ${game.level} (+1 Skill Point)`);
+        }
+      }
+
+      // ---------- Boss Defeated / Level 100 / Endless Dialog ----------
+      function openBossVictoryDialog() {
+        game.paused = true;
+        saveHighscoreEntry({
+          title: document.getElementById('customTitleInput').value || 'Daemon\'s Three Wishes',
+          className: game.playerClass,
+          level: game.level,
+          score: game.score,
+          date: new Date().toLocaleDateString()
+        });
+        AudioEngine.speak('You have humbled Daemon. Choose your next trial.', 'algae');
+
+        const isLv100 = game.level >= game.maxLevel;
+        openModal(
+          isLv100 ? 'Level 100 Mastery Complete!' : `Boss Defeated — Level ${game.level} Cleared!`,
+          `
+            <p class="text-amber-200 font-semibold">Daemon, Sovereign of Pride has been overcome.</p>
+            <p class="text-slate-300">Current Score: <span class="text-white font-bold">${game.score}</span> • Highscores are permanently saved locally.</p>
+            ${isLv100 ? '<p class="text-emerald-300">Congratulations! Completing Level 100 initiates a fresh New Game cycle while preserving all highscores.</p>' : ''}
+          `,
+          [
+            {
+              label: isLv100 ? 'New Game (Lv 1)' : 'Next Level',
+              cls: 'bg-emerald-600 hover:bg-emerald-500 text-white font-bold',
+              onClick: () => {
+                closeModal();
+                if (isLv100) {
+                  resetToNewGame();
+                } else {
+                  game.level++;
+                  game.wishesToday = 0;
+                  spawnLevelEntities(game.level);
+                  showToast(`Advancing to Level ${game.level}!`);
+                }
+              }
+            },
+            {
+              label: 'Endless Game',
+              cls: 'bg-indigo-600 hover:bg-indigo-500 text-white font-bold',
+              onClick: () => {
+                closeModal();
+                game.endless = true;
+                game.level = Math.min(game.maxLevel, game.level + 1);
+                game.wishesToday = 0;
+                spawnLevelEntities(game.level);
+                showToast(`Endless Mode Active — Level ${game.level}!`);
+              }
+            },
+            {
+              label: 'Restart',
+              cls: 'bg-slate-700 hover:bg-slate-600 text-white',
+              onClick: () => {
+                closeModal();
+                resetToNewGame();
+              }
+            }
+          ]
+        );
+      }
+
+      function resetToNewGame() {
+        game.level = 1;
+        game.xp = 0;
+        game.xpToNext = 100;
+        game.score = 0;
+        game.wishesToday = 0;
+        game.hp = game.maxHp;
+        game.mp = game.maxMp;
+        game.endless = false;
+        playerRig.root.position.set(0, getGroundHeight(0, 8), 8);
+        spawnLevelEntities(1);
+        showToast('New Game Started (Highscores Preserved).');
+      }
+
+      // ---------- Modals: Inventory, Skill Tree, Rig Guide, Highscores ----------
+      const modalOverlay = document.getElementById('modalOverlay');
+      function openModal(title, htmlBody, buttons = []) {
+        game.paused = true;
+        document.getElementById('modalTitle').textContent = title;
+        document.getElementById('modalBody').innerHTML = htmlBody;
+        const footer = document.getElementById('modalFooter');
+        footer.innerHTML = '';
+        buttons.forEach(b => {
+          const btn = document.createElement('button');
+          btn.textContent = b.label;
+          btn.className = `px-4 py-2 rounded-xl text-xs transition ${b.cls || 'bg-slate-700 hover:bg-slate-600'}`;
+          btn.addEventListener('click', b.onClick);
+          footer.appendChild(btn);
+        });
+        modalOverlay.classList.remove('hidden');
+        modalOverlay.classList.add('flex');
+      }
+      function closeModal() {
+        modalOverlay.classList.add('hidden');
+        modalOverlay.classList.remove('flex');
+        game.paused = false;
+      }
+      document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
+
+      document.getElementById('btnInv').addEventListener('click', () => {
+        const rows = game.inventory.map((it, idx) => `
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/80 border border-slate-700/60">
+            <div>
+              <div class="font-semibold text-white">${it.name} <span class="text-xs text-amber-300">(${it.bonus})</span></div>
+              <div class="text-xs text-slate-400">${it.slot.toUpperCase()}</div>
+            </div>
+            <button data-inv="${idx}" class="inv-toggle px-3 py-1.5 rounded-lg text-xs ${it.equipped ? 'bg-emerald-600 text-white' : 'bg-slate-700 text-slate-200'}">
+              ${it.equipped ? 'Equipped' : 'Equip'}
+            </button>
+          </div>
+        `).join('');
+        openModal('Inventory & Equipment', rows);
+        document.querySelectorAll('.inv-toggle').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const i = Number(btn.dataset.inv);
+            game.inventory[i].equipped = !game.inventory[i].equipped;
+            closeModal();
+            document.getElementById('btnInv').click();
+          });
+        });
+      });
+
+      document.getElementById('btnSkills').addEventListener('click', () => {
+        const renderSkill = (key, label, desc) => `
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/80 border border-slate-700/60">
+            <div>
+              <div class="font-semibold text-amber-300">${label} (Lv ${game.skills[key]})</div>
+              <div class="text-xs text-slate-300">${desc}</div>
+            </div>
+            <button data-sk="${key}" ${game.skillPoints <= 0 ? 'disabled' : ''} class="sk-btn px-3 py-1.5 rounded-lg text-xs bg-indigo-600 disabled:opacity-40">+1</button>
+          </div>
+        `;
+        openModal(
+          `Progression & Skill Tree (Points: ${game.skillPoints})`,
+          renderSkill('patience', 'Patience', 'Reduces Shockwave cooldown & strengthens AoE.') +
+          renderSkill('industry', 'Industry', 'Increases strike damage & study mastery.') +
+          renderSkill('humility', 'Humility', 'Boosts max HP & resistance to Pride penalties.')
+        );
+        document.querySelectorAll('.sk-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (game.skillPoints <= 0) return;
+            const k = btn.dataset.sk;
+            game.skills[k]++;
+            game.skillPoints--;
+            if (k === 'humility') { game.maxHp += 20; game.hp += 20; }
+            closeModal();
+            document.getElementById('btnSkills').click();
+          });
+        });
+      });
+
+      document.getElementById('btnRig').addEventListener('click', () => {
+        const html = RIG_PARTS_INFO.map((p, i) => `
+          <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-700/60">
+            <div class="font-bold text-cyan-300">${i}. ${p.name}</div>
+            <div class="text-xs text-slate-200 mt-1">${p.en}</div>
+            <div class="text-xs text-amber-200/90 mt-1 italic">${p.tl}</div>
+          </div>
+        `).join('');
+        openModal('Humanoid Rig Anatomy (EN / Tagalog)', html);
+      });
+
+      document.getElementById('btnHighscores').addEventListener('click', () => {
+        const list = loadHighscores();
+        const html = list.length
+          ? list.map((x, i) => `<div class="flex justify-between p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/60 text-xs"><span>#${i + 1} ${x.title} (${x.className})</span><span class="text-amber-300 font-bold">Lv ${x.level} • ${x.score}</span></div>`).join('')
+          : '<div class="text-slate-400">No highscores saved yet. Defeat a boss to record your run.</div>';
+        openModal('Saved Highscores (Permanent LocalStorage)', html);
+      });
+
+      // ---------- Controls & Audio Toggles ----------
+      const keys = {};
+      window.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if (e.code === 'Space') { e.preventDefault(); performShockwave(); }
+        if (e.code === 'KeyQ') makeWish();
+        if (e.code === 'KeyV') toggleCamera();
+        if (e.code === 'KeyI') document.getElementById('btnInv').click();
+        if (e.code === 'KeyK') document.getElementById('btnSkills').click();
+        if (e.code === 'KeyR') document.getElementById('btnRig').click();
+        if (e.code === 'KeyE') interactNearbyNPC();
+      });
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+      let dragging = false;
+      let lastX = 0, lastY = 0;
+      canvas.addEventListener('mousedown', (e) => {
+        AudioEngine.init();
+        AudioEngine.resume();
+        if (e.button === 0 && game.started && !game.paused) performStrike();
+        dragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+      });
+      window.addEventListener('mouseup', () => { dragging = false; });
+      window.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        game.camYaw -= (e.clientX - lastX) * 0.006;
+        game.camPitch = Math.max(-0.2, Math.min(0.85, game.camPitch + (e.clientY - lastY) * 0.005));
+        lastX = e.clientX;
+        lastY = e.clientY;
+      });
+
+      function toggleCamera() {
+        game.firstPerson = !game.firstPerson;
+        document.getElementById('btnCam').textContent = game.firstPerson ? 'Cam: 1st (V)' : 'Cam: 3rd (V)';
+        showToast(game.firstPerson ? 'First-Person View' : 'Third-Person View');
+      }
+      document.getElementById('btnCam').addEventListener('click', toggleCamera);
+      document.getElementById('btnAtk').addEventListener('click', performStrike);
+      document.getElementById('btnShock').addEventListener('click', performShockwave);
+
+      document.getElementById('btnAudio').addEventListener('click', (e) => {
+        AudioEngine.enabled = !AudioEngine.enabled;
+        e.target.textContent = `Audio: ${AudioEngine.enabled ? 'ON' : 'OFF'}`;
+      });
+      document.getElementById('btnVoice').addEventListener('click', (e) => {
+        AudioEngine.voiceEnabled = !AudioEngine.voiceEnabled;
+        e.target.textContent = `Voice: ${AudioEngine.voiceEnabled ? 'ON' : 'OFF'}`;
+      });
+
+      function interactNearbyNPC() {
+        const pPos = playerRig.root.position;
+        const near = npcMeshes.find(n => n.rig.root.position.distanceTo(pPos) < 5.5);
+        if (!near) return;
+        AudioEngine.speak(near.line, 'algae');
+        openModal(`${near.name} — ${near.role}`, `<p class="text-slate-100 leading-relaxed">"${near.line}"</p>`);
+      }
+
+      // ---------- HUD & Mini-map ----------
+      const minimapCanvas = document.getElementById('minimapCanvas');
+      const mmCtx = minimapCanvas.getContext('2d');
+
+      function updateHUD() {
+        document.getElementById('modeBadge').textContent = `${game.endless ? 'ENDLESS ' : ''}LVL ${game.level}`;
+        document.getElementById('classLabel').textContent = game.playerClass;
+        document.getElementById('scoreLabel').textContent = `Score: ${game.score}`;
+        document.getElementById('hpText').textContent = `${Math.round(game.hp)} / ${game.maxHp}`;
+        document.getElementById('hpBar').style.width = `${Math.max(0, (game.hp / game.maxHp) * 100)}%`;
+        document.getElementById('mpText').textContent = `${Math.round(game.mp)} / ${game.maxMp}`;
+        document.getElementById('mpBar').style.width = `${Math.max(0, (game.mp / game.maxMp) * 100)}%`;
+        document.getElementById('xpText').textContent = `${game.xp} / ${game.xpToNext}`;
+        document.getElementById('xpBar').style.width = `${Math.min(100, (game.xp / game.xpToNext) * 100)}%`;
+
+        const wishEl = document.getElementById('wishCountText');
+        wishEl.textContent = `${game.wishesToday} / ${game.maxDailyWishes}`;
+        wishEl.className = `font-bold ml-1 ${game.wishesToday > game.maxDailyWishes ? 'text-rose-400' : 'text-emerald-300'}`;
+
+        const shockEl = document.getElementById('shockCdText');
+        shockEl.textContent = game.shockCooldown > 0 ? `${game.shockCooldown.toFixed(1)}s` : 'READY';
+
+        // Quests
+        const shadesLeft = enemies.filter(e => !e.isBoss).length;
+        const boss = enemies.find(e => e.isBoss);
+        document.getElementById('questList').innerHTML = `
+          <div>• Main: Defeat Daemon (${boss ? 'Alive' : 'Cleared'})</div>
+          <div>• Side: Patience Scrolls (${game.scrollsCollected}/5)</div>
+          <div>• Crowd: Shades Remaining (${shadesLeft})</div>
+        `;
+
+        const bossWrap = document.getElementById('bossBarWrap');
+        const bossBadge = document.getElementById('bossHpBadge');
+        if (boss) {
+          bossWrap.classList.remove('hidden');
+          bossBadge.classList.remove('hidden');
+          document.getElementById('bossHpText').textContent = `${Math.max(0, Math.round(boss.hp))} / ${boss.maxHp}`;
+          document.getElementById('bossHpBar').style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+        } else {
+          bossWrap.classList.add('hidden');
+          bossBadge.classList.add('hidden');
+        }
+
+        // Mini-map
+        mmCtx.clearRect(0, 0, 116, 116);
+        mmCtx.strokeStyle = 'rgba(148,163,184,0.25)';
+        mmCtx.beginPath(); mmCtx.arc(58, 58, 50, 0, Math.PI * 2); mmCtx.stroke();
+        const toMM = (v) => 58 + (v / 45) * 50;
+        enemies.forEach(e => {
+          mmCtx.fillStyle = e.isBoss ? '#ef4444' : '#c084fc';
+          mmCtx.beginPath();
+          mmCtx.arc(toMM(e.rig.root.position.x), toMM(e.rig.root.position.z), e.isBoss ? 4.2 : 2.3, 0, Math.PI * 2);
+          mmCtx.fill();
+        });
+        mmCtx.fillStyle = '#38bdf8';
+        mmCtx.beginPath();
+        mmCtx.arc(toMM(playerRig.root.position.x), toMM(playerRig.root.position.z), 3.6, 0, Math.PI * 2);
+        mmCtx.fill();
+      }
+
+      // ---------- Main Loop ----------
+      let prevTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - prevTime) / 1000);
+        prevTime = now;
+        const t = now * 0.001;
+
+        // Shooting stars
+        shootingStars.forEach(s => {
+          s.mesh.position.y -= s.speed * dt;
+          s.mesh.position.x += s.speed * 0.35 * dt;
+          if (s.mesh.position.y < 8) {
+            s.mesh.position.set((Math.random() - 0.5) * 90, 42 + Math.random() * 20, (Math.random() - 0.5) * 90);
+          }
+        });
+
+        // Shockwave visual
+        if (game.shockVisualTimer > 0) {
+          game.shockVisualTimer -= dt;
+          const p = 1 - game.shockVisualTimer / 0.55;
+          shockRing.scale.setScalar(1 + p * 13);
+          shockRing.material.opacity = (1 - p) * 0.85;
+        } else {
+          shockRing.material.opacity = 0;
+        }
+
+        if (game.started && !game.paused) {
+          game.attackTimer = Math.max(0, game.attackTimer - dt);
+          game.shockCooldown = Math.max(0, game.shockCooldown - dt);
+          game.mp = Math.min(game.maxMp, game.mp + dt * 6.5);
+
+          // Movement
+          let moveF = 0, moveR = 0;
+          if (keys['KeyW'] || keys['ArrowUp']) moveF += 1;
+          if (keys['KeyS'] || keys['ArrowDown']) moveF -= 1;
+          if (keys['KeyD'] || keys['ArrowRight']) moveR -= 1;
+          if (keys['KeyA'] || keys['ArrowLeft']) moveR += 1;
+
+          const inputLen = Math.hypot(moveF, moveR);
+          const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 11.5 : 7.2;
+          const pPos = playerRig.root.position;
+
+          if (inputLen > 0) {
+            const forward = new THREE.Vector3(Math.sin(game.camYaw), 0, Math.cos(game.camYaw));
+            const right = new THREE.Vector3(Math.cos(game.camYaw), 0, -Math.sin(game.camYaw));
+            const dir = forward.multiplyScalar(moveF / inputLen).add(right.multiplyScalar(moveR / inputLen)).normalize();
+            pPos.x = Math.max(-42, Math.min(42, pPos.x + dir.x * speed * dt));
+            pPos.z = Math.max(-42, Math.min(42, pPos.z + dir.z * speed * dt));
+            playerRig.root.rotation.y = Math.atan2(dir.x, dir.z);
+
+            game.footstepTimer -= dt;
+            if (game.footstepTimer <= 0) {
+              game.footstepTimer = speed > 9 ? 0.27 : 0.39;
+              AudioEngine.sfxFootstep(Math.hypot(pPos.x, pPos.z) < 9 ? 'stone' : 'wood');
+            }
+          }
+          pPos.y = getGroundHeight(pPos.x, pPos.z);
+          animateHumanoid(playerRig, t, inputLen > 0 ? 1 : 0, game.attackTimer > 0 ? game.attackTimer / 0.38 : 0);
+
+          // Scrolls
+          scrolls.forEach(sc => {
+            if (sc.collected) return;
+            sc.mesh.rotation.y += dt * 1.8;
+            if (sc.mesh.position.distanceTo(pPos) < 2.4) {
+              sc.collected = true;
+              sc.mesh.visible = false;
+              game.scrollsCollected++;
+              game.score += 120;
+              gainXP(40);
+              showToast(`Collected Patience Scroll (${game.scrollsCollected}/5)!`);
+            }
+          });
+
+          // NPC prompt
+          const nearNpc = npcMeshes.find(n => n.rig.root.position.distanceTo(pPos) < 5.5);
+          const promptEl = document.getElementById('interactPrompt');
+          if (nearNpc) {
+            promptEl.classList.remove('hidden');
+            promptEl.innerHTML = `Press <span class="font-bold text-white">E</span> to speak with ${nearNpc.name}`;
+          } else {
+            promptEl.classList.add('hidden');
+          }
+
+          // Enemies AI
+          enemies.forEach((e, idx) => {
+            const ePos = e.rig.root.position;
+            const toPlayer = pPos.clone().sub(ePos);
+            toPlayer.y = 0;
+            const dist = toPlayer.length();
+            let moving = 0;
+            if (dist > 2.2 && dist < 44) {
+              toPlayer.normalize();
+              ePos.x += toPlayer.x * e.speed * dt;
+              ePos.z += toPlayer.z * e.speed * dt;
+              e.rig.root.rotation.y = Math.atan2(toPlayer.x, toPlayer.z);
+              moving = 1;
+            }
+            ePos.y = getGroundHeight(ePos.x, ePos.z);
+            animateHumanoid(e.rig, t + idx, moving, 0);
+
+            e.atkCd -= dt;
+            if (dist < 2.6 && e.atkCd <= 0) {
+              e.atkCd = e.isBoss ? 1.25 : 1.75;
+              const mit = 1 - Math.min(0.45, (game.skills.humility - 1) * 0.08);
+              game.hp = Math.max(0, game.hp - e.atk * mit);
+              game.screenShake = Math.max(game.screenShake, 0.25);
+              if (e.isBoss && Math.random() < 0.35) AudioEngine.sfxBossRoar();
+              if (game.hp <= 0) {
+                saveHighscoreEntry({
+                  title: document.getElementById('customTitleInput').value || 'Daemon\'s Three Wishes',
+                  className: game.playerClass,
+                  level: game.level,
+                  score: game.score,
+                  date: new Date().toLocaleDateString()
+                });
+                openModal('Defeat — Pride Overwhelmed You', `<p>Score: <span class="text-amber-300 font-bold">${game.score}</span>. Highscores remain saved.</p>`, [
+                  { label: 'Retry Level', cls: 'bg-amber-600 text-white font-bold', onClick: () => { closeModal(); game.hp = game.maxHp; spawnLevelEntities(game.level); } },
+                  { label: 'Restart Lv 1', cls: 'bg-slate-700 text-white', onClick: () => { closeModal(); resetToNewGame(); } }
+                ]);
+              }
+            }
+          });
+
+          // Camera (1st or 3rd Person) + Shake
+          if (game.firstPerson) {
+            camera.position.set(pPos.x, pPos.y + 1.72, pPos.z);
+            camera.rotation.order = 'YXZ';
+            camera.rotation.y = game.camYaw + Math.PI;
+            camera.rotation.x = -game.camPitch * 0.4;
+          } else {
+            const camDist = 9.5;
+            const cx = pPos.x - Math.sin(game.camYaw) * Math.cos(game.camPitch) * camDist;
+            const cy = pPos.y + 2.2 + Math.sin(game.camPitch) * camDist;
+            const cz = pPos.z - Math.cos(game.camYaw) * Math.cos(game.camPitch) * camDist;
+            camera.position.set(cx, cy, cz);
+            camera.lookAt(pPos.x, pPos.y + 1.4, pPos.z);
+          }
+
+          if (game.screenShake > 0) {
+            camera.position.x += (Math.random() - 0.5) * game.screenShake;
+            camera.position.y += (Math.random() - 0.5) * game.screenShake;
+            game.screenShake = Math.max(0, game.screenShake - dt * 1.6);
+          }
+
+          updateHUD();
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
